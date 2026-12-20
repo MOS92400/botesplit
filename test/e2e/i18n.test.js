@@ -1,0 +1,64 @@
+// Languages: automatic selection from the phone/browser language, manual override, right-to-left layout, accessibility in other scripts.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+
+const PORT = Number(process.env.E2E_PORT3) || 3196; const BASE = `http://localhost:${PORT}`; const PW = 'a-long-and-unique-key-77';
+const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/server.js'], { env: { ...process.env, DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'botesplit-i18n-')), PORT: String(PORT), LOG_LEVEL: 'warn' }, stdio: 'inherit' });
+for (let i = 0; i < 50; i++) { try { if ((await fetch(`${BASE}/healthz`)).ok) break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+test.after(async () => { await browser.close(); server.kill(); });
+
+const open = async (locale) => { const ctx = await browser.newContext({ locale, viewport: { width: 390, height: 800 }, bypassCSP: true }); const page = await ctx.newPage(); return { ctx, page }; };
+async function axe(page, name) {
+  await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+  const r = await page.evaluate(() => globalThis.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] }));
+  assert.deepEqual(r.violations.map((x) => `${x.id}: ${x.nodes[0].target.join(' ')}`), [], `Accessibility in «${name}»`);
+}
+// Choosing a language redraws the screen: wait until the old picker element has been replaced
+const pickLang = async (page, code) => { const old = await page.$('#lang'); await page.selectOption('#lang', code); await page.waitForFunction((el) => !el.isConnected, old); };
+const attrs = (page) => page.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir }));
+
+test('the UI language follows the phone language (pt-BR → Portuguese) and the first administrator gets that country’s payment apps', async () => {
+  const { page } = await open('pt-BR'); await page.goto(BASE); await page.waitForSelector('#f');
+  assert.deepEqual(await attrs(page), { lang: 'pt', dir: 'ltr' }); assert.match(await page.locator('main').innerText(), /Crie a conta de administrador para começar/);
+  await page.fill('[name=username]', 'ana'); await page.fill('[name=password]', PW); await page.click('#f button'); await page.waitForSelector('.nav');
+  assert.match(await page.locator('.nav').innerText(), /Grupos/); assert.match(await page.locator('.nav').innerText(), /Perfil/);
+  const me = await page.evaluate(() => fetch('/api/me').then((r) => r.json())); assert.equal(me.locale, 'pt'); assert.equal(me.locale_pref, 'auto');
+  const cfg = await page.evaluate(() => fetch('/api/config').then((r) => r.json())); assert.equal(cfg.country, 'BR'); assert.ok(cfg.payment_methods.some((m) => m.id === 'pix'));
+  await axe(page, 'groups (pt)');
+});
+
+test('manual language choice overrides the device language, persists across reloads, and flips the layout for Arabic', async () => {
+  const { page } = await open('pt-BR'); await page.goto(BASE); await page.waitForSelector('#f');
+  await page.fill('[name=username]', 'ana'); await page.fill('[name=password]', PW); await page.click('#f button'); await page.waitForSelector('.nav');
+  await page.goto(`${BASE}/#/profile`); await page.waitForSelector('#pf'); await page.selectOption('[name=locale_pref]', 'ar'); await page.click('#pf button'); await page.waitForSelector('.toast');
+  assert.deepEqual(await attrs(page), { lang: 'ar', dir: 'rtl' }); assert.match(await page.locator('.nav').innerText(), /المجموعات/);
+  await axe(page, 'profile (ar, RTL)');
+  await page.reload(); await page.waitForSelector('.nav'); assert.deepEqual(await attrs(page), { lang: 'ar', dir: 'rtl' }); // persisted in the profile
+  const me = await page.evaluate(() => fetch('/api/me').then((r) => r.json())); assert.equal(me.locale_pref, 'ar'); assert.equal(me.locale, 'ar');
+  await page.click('a[href="#/"]'); await page.waitForSelector('#new'); await page.click('#new'); await axe(page, 'new group dialog (ar, RTL)');
+  await page.keyboard.press('Escape'); await page.goto(`${BASE}/#/profile`); await page.waitForSelector('#pf'); await page.selectOption('[name=locale_pref]', 'auto'); await page.click('#pf button'); await page.waitForSelector('.toast');
+  assert.deepEqual(await attrs(page), { lang: 'pt', dir: 'ltr' }); // back to following the device
+});
+
+test('sign-in screen in Japanese: language picker available before login, accessible, and unsupported languages fall back to English', async () => {
+  const ja = await open('ja-JP'); await ja.page.goto(BASE); await ja.page.waitForSelector('#f'); assert.equal((await attrs(ja.page)).lang, 'ja'); assert.match(await ja.page.locator('main').innerText(), /ログイン/);
+  await axe(ja.page, 'sign-in (ja)');
+  await pickLang(ja.page, 'de'); assert.match(await ja.page.locator('main').innerText(), /Anmelden/);
+  const no = await open('nb-NO'); await no.page.goto(BASE); await no.page.waitForSelector('#f'); assert.equal((await attrs(no.page)).lang, 'en'); assert.match(await no.page.locator('main').innerText(), /Sign in/);
+});
+
+test('every language renders the sign-in screen without missing text or layout errors', async () => {
+  const { SUPPORTED } = await import('../../shared/i18n.js'); const { page } = await open('en'); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  for (const code of SUPPORTED) {
+    await page.goto(BASE); await page.waitForSelector('#f'); if (code !== 'en') await pickLang(page, code);
+    const text = await page.locator('main').innerText(); assert.ok(text.length > 20, code); assert.doesNotMatch(text, /\{\w+\}/, `${code}: unreplaced placeholder`);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1); assert.equal(overflow, false, `${code}: horizontal overflow`);
+  }
+  assert.deepEqual(errors, []);
+});
