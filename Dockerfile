@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-FROM node:22-alpine AS deps
+# The dependency stage is pure JavaScript (no native modules) and the OCR assets are platform-independent,
+# so it runs on the build machine's native architecture instead of being emulated for each target.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS deps
 ARG OCR_LANGS="eng spa fra deu ita por nld pol tur ind vie cat glg rus ukr"
 WORKDIR /app
 COPY package.json package-lock.json ./
