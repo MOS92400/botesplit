@@ -1,0 +1,67 @@
+name: 🐞 Bug report
+description: Something does not work as it should
+title: "[Bug] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for reporting. **If this is a security vulnerability, do not post it here**: use the private security advisory."
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happens?"
+      description: "Describe the problem and what you expected."
+      placeholder: "When I add an expense while offline…"
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to reproduce"
+      value: "1. \n2. \n3. "
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area"
+      options:
+        - Expenses and balances
+        - Common fund
+        - Settlements and payment methods
+        - Receipts (photos, OCR, AI, MCP drafts)
+        - Offline mode / sync
+        - Sign-in (password / OIDC / passkeys)
+        - Profile and alerts
+        - Administration
+        - MCP
+        - Languages / translations
+        - PWA installation
+        - Docker / deployment
+        - Accessibility
+        - Other
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: "BoteSplit version"
+      description: "Image tag, or the `version` from /api/config"
+      placeholder: "1.0.0"
+    validations: { required: true }
+  - type: input
+    id: env
+    attributes:
+      label: "Device, browser and app language"
+      placeholder: "iPhone 15, iOS 19, Safari (installed PWA), Spanish"
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs or screenshots"
+      description: "Remove passwords, tokens and personal data before pasting."
+      render: shell
+  - type: checkboxes
+    attributes:
+      label: "Checks"
+      options:
+        - label: "I searched first in case it was already reported"
+          required: true
+        - label: "I am not including passwords, tokens or personal data"
+          required: true

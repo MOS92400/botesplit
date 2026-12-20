@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions and help
+    url: https://github.com/jesusgarrigues/botesplit/discussions/categories/q-a
+    about: Installation or usage questions? Ask here before opening an issue.
+  - name: 💡 Ideas
+    url: https://github.com/jesusgarrigues/botesplit/discussions/categories/ideas
+    about: For ideas that are still vague. Once they are clear, turn them into a feature request.
+  - name: 🌍 Translation fixes
+    url: https://github.com/jesusgarrigues/botesplit/blob/main/docs/I18N.md
+    about: Translations are machine-generated and welcome native-speaker corrections via pull request.
+  - name: 🔒 Security vulnerability
+    url: https://github.com/jesusgarrigues/botesplit/security/advisories/new
+    about: Do not open a public issue. Report it privately.

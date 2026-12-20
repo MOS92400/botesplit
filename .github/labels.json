@@ -1,0 +1,147 @@
+[
+ {
+  "name": "bug",
+  "color": "d73a4a",
+  "description": "Something is not working"
+ },
+ {
+  "name": "enhancement",
+  "color": "a2eeef",
+  "description": "New feature or improvement"
+ },
+ {
+  "name": "security",
+  "color": "b60205",
+  "description": "Security related"
+ },
+ {
+  "name": "accessibility",
+  "color": "7057ff",
+  "description": "Accessibility (WCAG)"
+ },
+ {
+  "name": "offline",
+  "color": "0e8a16",
+  "description": "Offline mode and sync"
+ },
+ {
+  "name": "docs",
+  "color": "0075ca",
+  "description": "Documentation"
+ },
+ {
+  "name": "dependencies",
+  "color": "0366d6",
+  "description": "Dependency updates"
+ },
+ {
+  "name": "good first issue",
+  "color": "7057ff",
+  "description": "Good for newcomers"
+ },
+ {
+  "name": "help wanted",
+  "color": "008672",
+  "description": "Help is welcome"
+ },
+ {
+  "name": "needs-triage",
+  "color": "fbca04",
+  "description": "Waiting for maintainer triage"
+ },
+ {
+  "name": "blocked",
+  "color": "e99695",
+  "description": "Blocked by something else"
+ },
+ {
+  "name": "wontfix",
+  "color": "ffffff",
+  "description": "Will not be worked on"
+ },
+ {
+  "name": "duplicate",
+  "color": "cfd3d7",
+  "description": "Already exists"
+ },
+ {
+  "name": "P0",
+  "color": "b60205",
+  "description": "Blocking or critical security"
+ },
+ {
+  "name": "P1",
+  "color": "d93f0b",
+  "description": "High"
+ },
+ {
+  "name": "P2",
+  "color": "fbca04",
+  "description": "Medium"
+ },
+ {
+  "name": "P3",
+  "color": "c5def5",
+  "description": "Low"
+ },
+ {
+  "name": "area:auth",
+  "color": "1d76db",
+  "description": "Sign-in, sessions, passkeys, OIDC"
+ },
+ {
+  "name": "area:groups",
+  "color": "1d76db",
+  "description": "Groups, expenses and balances"
+ },
+ {
+  "name": "area:pool",
+  "color": "1d76db",
+  "description": "Common fund"
+ },
+ {
+  "name": "area:mcp",
+  "color": "1d76db",
+  "description": "MCP server"
+ },
+ {
+  "name": "area:pwa",
+  "color": "1d76db",
+  "description": "PWA, Service Worker, installation"
+ },
+ {
+  "name": "area:admin",
+  "color": "1d76db",
+  "description": "Administration area"
+ },
+ {
+  "name": "area:docker",
+  "color": "1d76db",
+  "description": "Image and deployment"
+ },
+ {
+  "name": "area:ci",
+  "color": "1d76db",
+  "description": "Continuous integration and delivery"
+ },
+ {
+  "name": "area:i18n",
+  "color": "1d76db",
+  "description": "Internationalisation"
+ },
+ {
+  "name": "area:receipts",
+  "color": "1d76db",
+  "description": "Receipts: photos, OCR, AI, MCP drafts"
+ },
+ {
+  "name": "area:payments",
+  "color": "1d76db",
+  "description": "Settlements and payment methods"
+ },
+ {
+  "name": "translation",
+  "color": "c2e0c6",
+  "description": "Translations and language support"
+ }
+]

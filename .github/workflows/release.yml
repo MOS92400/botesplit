@@ -1,0 +1,83 @@
+name: Release
+# Runs when vX.Y.Z is tagged on main. Publishes the multi-arch image to GHCR (always) and to Docker Hub
+# (if the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets exist), with an SBOM and a provenance attestation.
+on:
+  push: { tags: ["v[0-9]+.[0-9]+.[0-9]+*"] }
+  workflow_dispatch:   # re-run the publication of an existing tag (e.g. after adding the Docker Hub secrets)
+    inputs:
+      tag: { description: "Existing tag to publish (vX.Y.Z)", required: true }
+permissions:
+  contents: read
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  HAS_DH: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ env.TAG }}" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - name: The tag matches package.json and the CHANGELOG (-rc.N candidates use the base version)
+        run: |
+          v="${TAG#v}"; base="${v%%-*}"
+          test "$(node -p "require('./package.json').version")" = "$base" || { echo "package.json is not $base"; exit 1; }
+          grep -q "^## \[$base\]" CHANGELOG.md || { echo "Missing the $base section in CHANGELOG.md"; exit 1; }
+      - run: npm ci && npm run lint && npm test && npm run audit
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions: { contents: write, packages: write, id-token: write, attestations: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ env.TAG }}" }
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.HAS_DH == 'true'
+        with: { username: "${{ secrets.DOCKERHUB_USERNAME }}", password: "${{ secrets.DOCKERHUB_TOKEN }}" }
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: |
+            ghcr.io/${{ github.repository }}
+            ${{ env.HAS_DH == 'true' && format('{0}/botesplit', secrets.DOCKERHUB_USERNAME) || '' }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }},enable=${{ !contains(env.TAG, '-') }}
+            type=semver,pattern={{major}},value=${{ env.TAG }},enable=${{ !contains(env.TAG, '-') }}
+            type=raw,value=latest,enable=${{ !contains(env.TAG, '-') }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { image-ref: "ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version }}", severity: "CRITICAL", ignore-unfixed: true, exit-code: "1" }
+      - name: Sync the Docker Hub description with the README
+        if: env.HAS_DH == 'true'
+        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with: { username: "${{ secrets.DOCKERHUB_USERNAME }}", password: "${{ secrets.DOCKERHUB_TOKEN }}", repository: "${{ secrets.DOCKERHUB_USERNAME }}/botesplit", short-description: "Self-hosted shared expenses and common fund (PWA, offline, 24 languages, MCP)" }
+      - name: Create the GitHub release from the CHANGELOG notes
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v="${TAG#v}"; base="${v%%-*}"
+          awk -v v="$base" '$0 ~ "^## \\["v"\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          { echo; echo "**Image:** \`ghcr.io/${GITHUB_REPOSITORY}:${v}\`"; [ "$HAS_DH" = true ] && echo "**Docker Hub:** \`${{ secrets.DOCKERHUB_USERNAME }}/botesplit:${v}\`"; } >> notes.md
+          pre=""; case "$v" in *-*) pre="--prerelease";; esac
+          gh release view "$TAG" >/dev/null 2>&1 && { echo "Release $TAG already exists; keeping it"; exit 0; }
+          gh release create "$TAG" --title "BoteSplit $v" --notes-file notes.md $pre

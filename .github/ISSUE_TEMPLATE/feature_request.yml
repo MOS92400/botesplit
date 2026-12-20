@@ -1,0 +1,52 @@
+name: ✨ Feature request
+description: Propose a feature or a change
+title: "[Feature] "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What problem do you want to solve?"
+      description: "Describe the real situation, not just the solution."
+      placeholder: "On a trip with 10 people, paying everyone back is a pain…"
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposal"
+    validations: { required: true }
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternatives you have considered"
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area"
+      options:
+        - Expenses and balances
+        - Common fund
+        - Settlements and payment methods
+        - Receipts
+        - Offline mode
+        - Access and security
+        - Profile and alerts
+        - Administration
+        - MCP
+        - PWA
+        - Docker / deployment
+        - Accessibility
+        - Languages
+        - Other
+    validations: { required: true }
+  - type: dropdown
+    id: help
+    attributes:
+      label: "Could you help implement it?"
+      options: ["No", "Yes, with guidance", "Yes, I will open a PR"]
+  - type: checkboxes
+    attributes:
+      label: "Checks"
+      options:
+        - label: "I searched first in case a similar proposal already exists"
+          required: true
