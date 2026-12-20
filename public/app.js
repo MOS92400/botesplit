@@ -1,7 +1,8 @@
-import { $, esc, state, api, signed, toast, modal, guard, applyTheme, autoLabel, passkeysSupported, loginWithPasskey, registerPasskey } from './ui.js';
+import { $, $$, esc, state, api, signed, toast, modal, guard, applyTheme, autoLabel, passkeysSupported, loginWithPasskey, registerPasskey } from './ui.js';
 import { cached, net, onChange, onSynced, flush, counts, loadMe, saveMe, switchUser } from './store.js';
 import { initI18n, setLocale, t, tp, getPref, getLocale, LOCALES, fmtMoney, fmtDateTime } from './i18n.js';
 import { groupView, reviewModal } from './views/group.js';
+import { consentView } from './views/oauth.js';
 import { communityView } from './views/community.js';
 import { newGroupModal, newCommunityModal } from './views/newgroup.js';
 import { profileView } from './profile.js';
@@ -96,11 +97,13 @@ async function refreshUnread() { try { state.unread = (await api('GET', '/api/no
 async function groupsView() {
   setRefresh(groupsView); loading();
   const { data: groups, stale } = await cached('/api/groups');
+  const actions = net.online ? await api('GET', '/api/actions').catch(() => []) : [];
   const { data: communities } = await cached('/api/communities').catch(() => ({ data: [] }));
   const pks = passkeysSupported() && net.online ? await api('GET', '/api/passkeys').catch(() => []) : [];
   const offerPk = passkeysSupported() && net.online && !pks.length && !localStorage.getItem('pk-dismissed');
   shell(state.config.app_name, `${stale ? `<div class="card warn" role="status">📴 ${esc(t('Showing data saved on this device.'))}</div>` : ''}
     ${offerPk ? `<div class="card"><b>🔐 ${esc(t('Quick access'))}</b><p class="muted">${esc(t('Next time, sign in with your fingerprint or face, without typing the password.'))}</p><div class="row"><button id="pk-on" class="grow">${esc(t('Turn on'))}</button><button id="pk-no" class="ghost">${esc(t('Not now'))}</button></div></div>` : ''}
+    ${actions.length ? `<div class="card" role="region" aria-label="${esc(t('Proposed by an assistant'))}"><h3>🤖 ${esc(t('Proposed by an assistant'))}</h3>${actions.map((a) => `<div class="row sb" style="padding:6px 0"><span>${esc(a.summary)}<span class="muted small" style="display:block">${esc(a.app || '')}</span></span><span class="row"><button class="sm" data-act-ok="${a.id}">${esc(t('Confirm'))}</button><button class="ghost sm" data-act-no="${a.id}">${esc(t('Reject'))}</button></span></div>`).join('')}</div>` : ''}
     ${communities.length ? `<h2 class="muted small" style="margin:8px 4px">${esc(t('Communities'))}</h2>${communities.map((c) => `<a href="#/c/${c.id}" class="card item" style="display:flex;color:inherit"><span class="cat" aria-hidden="true">🏘️</span><span class="grow"><b>${esc(c.name)}</b> <span class="chip">${esc(c.currency)}</span><span class="muted small" style="display:block">${esc(tp('{count} group', '{count} groups', c.groups))} · ${esc(tp('{count} person', '{count} people', c.people))}</span></span></a>`).join('')}<h2 class="muted small" style="margin:8px 4px">${esc(t('Groups'))}</h2>` : ''}
     ${groups.length ? groups.map((g) => `<a href="#/g/${g.id}" class="card item" style="display:flex;color:inherit;${g.archived ? 'opacity:.7' : ''}"><span class="cat" aria-hidden="true">👥</span><span class="grow"><b>${esc(g.name)}</b> ${g.archived ? `<span class="chip gray">${esc(t('archived'))}</span>` : ''}
       <span class="muted small" style="display:block">${esc(tp('{count} member', '{count} members', g.members))} · ${esc(t('spent {amount}', { amount: fmtMoney(g.total_spent, g.currency) }))}${g.pool_enabled ? ` · ${esc(t('fund {amount}', { amount: fmtMoney(g.pool_balance, g.currency) }))}` : ''}</span></span>
@@ -108,6 +111,8 @@ async function groupsView() {
       : `<div class="empty card">${esc(t('You are not in any group yet.'))}<br>${esc(t('Create one or join with an invitation link.'))}</div>`}
     <div class="row"><button class="grow" id="new">➕ ${esc(t('New group'))}</button><button class="ghost grow" id="join">🔗 ${esc(t('Join with a code'))}</button></div>
     <p></p><button class="ghost block" id="newc">🏘️ ${esc(t('New community'))}</button>`);
+  $$('[data-act-ok]').forEach((b) => (b.onclick = guard(async () => { await api('POST', `/api/actions/${b.dataset.actOk}/confirm`); toast(t('Done')); groupsView(); })));
+  $$('[data-act-no]').forEach((b) => (b.onclick = guard(async () => { await api('DELETE', `/api/actions/${b.dataset.actNo}`); groupsView(); })));
   $('#pk-on')?.addEventListener('click', guard(async () => { await registerPasskey(navigator.platform || t('This device')); toast(t('Quick access turned on')); groupsView(); }));
   $('#pk-no')?.addEventListener('click', () => { localStorage.setItem('pk-dismissed', '1'); groupsView(); });
   $('#new').onclick = () => newGroupModal({ communities, onDone: (id) => { location.hash = `#/g/${id}`; } });
@@ -142,7 +147,7 @@ async function route() {
       catch (e) { if (e.offline) state.user = await loadMe() ?? null; else state.user = null; } // offline: use the last user of this device
     }
     applyTheme();
-    if (!state.user) { if (path.startsWith('/join/')) sessionStorage.setItem('after-login', location.hash); $('#netbar').hidden = true; return authView(params); }
+    if (!state.user) { if (path.startsWith('/join/') || path.startsWith('/oauth/')) sessionStorage.setItem('after-login', location.hash); $('#netbar').hidden = true; return authView(params); }
     flush();
     const back = sessionStorage.getItem('after-login');
     if (back) { sessionStorage.removeItem('after-login'); if (back !== location.hash) { location.hash = back; return; } }
@@ -150,6 +155,7 @@ async function route() {
     if (path === '/login') { location.hash = '#/'; return; }
     if (path === '/' || path === '') return await groupsView();
     if ((m = path.match(/^\/g\/(\d+)$/))) return await groupView(m[1], { shell, loading, setRefresh });
+    if (path === '/oauth/consent') return await consentView(params, { shell });
     if ((m = path.match(/^\/c\/(\d+)$/))) return await communityView(m[1], { shell, loading, setRefresh });
     if ((m = path.match(/^\/join\/(.+)$/))) return await joinView(decodeURIComponent(m[1]));
     if (path === '/notifications') return await notificationsView();

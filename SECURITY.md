@@ -23,7 +23,7 @@ Summary (details and the OWASP mapping are in [docs/STANDARDS.md](docs/STANDARDS
 - Sessions with `HttpOnly`/`SameSite`/`Secure` (`__Host-`) cookies, absolute and idle expiry, revocation, sign-out of other sessions on password change.
 - Passkeys (WebAuthn) with mandatory user verification; OIDC with PKCE, `state` and `nonce`.
 - Strict CSP without inline scripts, security headers, layered CSRF defence, validation of every input.
-- Provider secrets encrypted at rest (AES-256-GCM); MCP tokens stored only as hashes, expiring, read-only by default; assistant-proposed expenses are drafts a human must confirm.
+- Provider secrets encrypted at rest (AES-256-GCM); MCP/OAuth tokens stored only as hashes (OAuth: PKCE S256, 1 h access tokens, rotating refresh tokens with reuse detection), personal tokens expiring and read-only by default; assistant changes are proposals a person confirms unless auto-apply is granted; assistant-proposed expenses are drafts a human must confirm.
 - Receipt uploads validated by magic bytes and served sandboxed; the optional AI provider is off by default and SSRF-guarded.
 - Audit log of security events. Container without root, read-only filesystem, no capabilities.
 - CI with CodeQL, `npm audit`, image scanning (Trivy), Dependabot, secret scanning, SHA-pinned actions, and an SBOM + provenance attestation on every release.

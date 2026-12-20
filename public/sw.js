@@ -12,7 +12,7 @@ self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) =
 // /vendor (OCR engine and language models, several MB): cached on first use, kept across app versions.
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || /^\/(api|auth|mcp|healthz)\b/.test(u.pathname)) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || /^\/(api|auth|mcp|oauth|healthz|\.well-known)\b/.test(u.pathname)) return;
   if (u.pathname.startsWith('/vendor/')) { e.respondWith(caches.open(VENDOR).then(async (c) => (await c.match(e.request)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; }))); return; }
   e.respondWith((async () => {
     const hit = await caches.match(e.request.mode === 'navigate' ? '/' : e.request, { ignoreSearch: true });

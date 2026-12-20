@@ -51,7 +51,7 @@ test('session cookie: HttpOnly + SameSite', async () => {
   const c = String(r.headers['set-cookie']); assert.match(c, /HttpOnly/); assert.match(c, /SameSite=Lax/); assert.match(c, /Path=\//);
 });
 test('unknown API routes return JSON 404, and .well-known does not return HTML', async () => {
-  const a = agent(app); assert.equal((await a.get('/api/nada')).status, 404); const w = await a.get('/.well-known/oauth-protected-resource'); assert.equal(w.status, 404); assert.ok(!w.text.includes('<html'));
+  const a = agent(app); assert.equal((await a.get('/api/nada')).status, 404); const w = await a.get('/.well-known/nada'); assert.equal(w.status, 404); assert.ok(!w.text.includes('<html'));
 });
 test('push: only known push services over HTTPS (anti-SSRF)', async () => {
   const a = agent(app); await a.post('/api/login', { username: 'admin1', password: PW });

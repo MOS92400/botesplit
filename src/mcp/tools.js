@@ -2,6 +2,10 @@ import { db } from '../db/index.js';
 import { computeBalances, summarize } from '../../shared/finance.js';
 import { groupData } from '../services/groups.js';
 import { createDraft, listDrafts } from '../services/drafts.js';
+import { communityData, loadCommunity, myPerson } from '../services/communities.js';
+import { effectiveMethods } from '../../shared/payment-methods.js';
+import { paymentConfig } from '../services/ledger.js';
+import { propose } from '../services/actions.js';
 
 /**
  * MCP tools. Reads are limited to the groups the token owner participates in (even for administrators: the
@@ -60,3 +64,46 @@ export const TOOLS = [
       return createDraft(u, g, { description: String(a.description || '').slice(0, 120), amount: Math.round(a.amount * 100), date: a.date, category: a.category, paid_by: a.paid_by_member_id, from_pool: a.from_pool, participants: a.participant_member_ids, notes: a.notes }, image);
     } },
 ];
+
+// ---- Control tools (OAuth connections only). Everything is a PROPOSAL: the person confirms it in the app unless they enabled auto-apply for that connection. ----
+const cents = (n, what = 'amount') => { if (!POSITIVE(n)) throw new Error(`${what} must be a positive number`); return Math.round(n * 100); };
+const ctx = (u) => ({ grant_id: u.grant_id, auto_apply: u.auto_apply });
+const methodsSchema = { type: 'array', maxItems: 8, description: 'How it was paid: one or several, e.g. [{"method":"cash","amount":3},{"method":"bizum","amount":10}]. Amounts add up to the total. Ids from list_payment_methods. Default: cash.', items: { type: 'object', required: ['method', 'amount'], properties: { method: { type: 'string' }, amount: { type: 'number' } }, additionalProperties: false } };
+const toParts = (methods, total) => (Array.isArray(methods) && methods.length ? { parts: methods.map((m) => ({ method: String(m.method), amount: cents(m.amount, 'method amount') })) } : { method: 'cash', amount: total });
+const today = () => new Date().toISOString().slice(0, 10);
+const outcome = (r) => (r.status === 'applied' ? { status: 'applied', ...r.result } : r);
+TOOLS.push(
+  { name: 'list_payment_methods', description: 'Payment methods enabled in this installation (ids to use in record_settlement / record_community_payment).', inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    run: () => effectiveMethods(paymentConfig()).map((m) => ({ id: m.id, name: m.name ?? m.id })) },
+  { name: 'list_communities', description: 'Communities the user belongs to (a community groups several expense groups of the same people), with ids and base currency.', inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    run: (u) => db.prepare('SELECT c.id,c.name,c.currency,(SELECT COUNT(*) FROM groups g WHERE g.community_id=c.id) groups FROM communities c JOIN community_people p ON p.community_id=c.id AND p.user_id=? ORDER BY c.name').all(u.id) },
+  { name: 'get_community_balances', description: 'Community overview: people (ids), balances per currency (positive = is owed), suggested payments between people/households, exchange rates and, when all rates are set, the converted settle-up in the base currency.',
+    inputSchema: { type: 'object', properties: { community_id: { type: 'integer' } }, required: ['community_id'], additionalProperties: false },
+    run: (u, a) => { const c = loadCommunity(a.community_id); myPerson(c.id, u); const d = communityData(c, u); const f = (n) => fmt(n); const sg = (l) => l.map((x) => ({ from: x.from_label, to: x.to_label, from_person_ids: x.from_unit, to_person_ids: x.to_unit, amount: f(x.amount) }));
+      return { community: d.community, people: d.people.map((p) => ({ person_id: p.id, name: p.name, role: p.role })), groups: d.groups.map((g) => ({ id: g.id, name: g.name, currency: g.currency })),
+        per_currency: d.currencies.map((x) => ({ currency: x.currency, balances: x.nodes.map((n) => ({ name: n.name, balance: f(n.net) })), suggested_payments: sg(x.suggestions) })), rates: d.rates, missing_rates: d.missing_rates,
+        converted: d.converted ? { currency: d.community.currency, suggested_payments: sg(d.converted.suggestions) } : null }; } },
+  { name: 'create_expense', scope: 'control', description: 'Propose adding an expense to a group. The user confirms it in the app (unless they enabled auto-apply). Use get_group_members for ids. Amounts are decimals in the group currency. For an equal split pass participant_member_ids; for another split pass split_type and participants with values (shares, percent or exact amounts).',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['group_id', 'description', 'amount'], properties: { group_id: { type: 'integer' }, description: { type: 'string', maxLength: 120 }, amount: { type: 'number' }, date: { type: 'string', description: 'YYYY-MM-DD (default today)' },
+      category: { type: 'string', enum: ['food', 'groceries', 'transport', 'lodging', 'leisure', 'home', 'health', 'shopping', 'travel', 'other'] }, paid_by_member_id: { type: 'integer' }, from_pool: { type: 'boolean', description: 'Paid from the common fund' },
+      split_type: { type: 'string', enum: ['equal', 'shares', 'percent', 'exact'] }, participant_member_ids: { type: 'array', items: { type: 'integer' } }, participants: { type: 'array', description: 'For non-equal splits', items: { type: 'object', required: ['member_id', 'value'], properties: { member_id: { type: 'integer' }, value: { type: 'number' } }, additionalProperties: false } }, notes: { type: 'string', maxLength: 500 } } },
+    run: (u, a) => { const g = ensureGroup(u.id, a.group_id); const gr = myGroups(u.id).find((x) => x.id === g); const split = a.split_type || 'equal'; const amount = cents(a.amount);
+      const parts = split === 'equal' ? (a.participant_member_ids?.length ? a.participant_member_ids : load(u.id, g).d.members.map((m) => m.id)).map((id) => ({ member_id: id, value: 1 })) : (a.participants || []).map((p) => ({ member_id: p.member_id, value: split === 'exact' ? cents(p.value, 'value') : p.value }));
+      const payload = { description: String(a.description || '').slice(0, 120), amount, date: a.date || today(), category: a.category || 'other', split_type: split, paid_by: a.from_pool ? null : (a.paid_by_member_id ?? gr.member_id), from_pool: !!a.from_pool, notes: a.notes || '', parts };
+      return outcome(propose(u, ctx(u), 'expense.create', { group_id: g, payload }, `${payload.description} · ${fmt(amount)} ${gr.currency} · ${gr.name}`)); } },
+  { name: 'record_settlement', scope: 'control', description: 'Propose recording a payment between two members of a group (who paid whom, when, and with which method or combination of methods). The user confirms it in the app (unless auto-apply).',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['group_id', 'from_member_id', 'to_member_id', 'amount'], properties: { group_id: { type: 'integer' }, from_member_id: { type: 'integer', description: 'Who pays' }, to_member_id: { type: 'integer', description: 'Who receives' }, amount: { type: 'number' }, date: { type: 'string' }, methods: methodsSchema, note: { type: 'string', maxLength: 200 } } },
+    run: (u, a) => { const g = ensureGroup(u.id, a.group_id); const gr = myGroups(u.id).find((x) => x.id === g); const amount = cents(a.amount);
+      const payload = { from_member: a.from_member_id, to_member: a.to_member_id, amount, date: a.date || today(), note: a.note || '', ...toParts(a.methods, amount) };
+      return outcome(propose(u, ctx(u), 'settlement.create', { group_id: g, payload }, `payment ${fmt(amount)} ${gr.currency} · ${gr.name}`)); } },
+  { name: 'record_community_payment', scope: 'control', description: 'Propose recording a payment between two people of a community, in one currency (it only changes the community balance, never the balances inside each group). Person ids from get_community_balances. The user confirms it in the app (unless auto-apply).',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['community_id', 'from_person_id', 'to_person_id', 'currency', 'amount'], properties: { community_id: { type: 'integer' }, from_person_id: { type: 'integer' }, to_person_id: { type: 'integer' }, currency: { type: 'string', description: 'ISO 4217, e.g. EUR' }, amount: { type: 'number' }, date: { type: 'string' }, methods: methodsSchema, note: { type: 'string', maxLength: 200 } } },
+    run: (u, a) => { const amount = cents(a.amount); const payload = { from_person: a.from_person_id, to_person: a.to_person_id, currency: String(a.currency || '').toUpperCase(), amount, date: a.date || today(), note: a.note || '', parts: toParts(a.methods, amount).parts ?? [{ method: 'cash', amount }] };
+      return outcome(propose(u, ctx(u), 'csettlement.create', { community_id: a.community_id, payload }, `community payment ${fmt(amount)} ${payload.currency}`)); } },
+  { name: 'create_group', scope: 'control', description: 'Propose creating an expense group. Currency defaults to the user\'s own; pass community_id to create it inside a community. The user confirms it in the app (unless auto-apply).',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string', maxLength: 80 }, description: { type: 'string', maxLength: 300 }, currency: { type: 'string', description: 'ISO 4217' }, community_id: { type: 'integer' }, pool_enabled: { type: 'boolean', description: 'Use a common fund (default true)' } } },
+    run: (u, a) => outcome(propose(u, ctx(u), 'group.create', { payload: { name: a.name, description: a.description, currency: a.currency ? String(a.currency).toUpperCase() : undefined, community_id: a.community_id, pool_enabled: a.pool_enabled } }, `new group “${String(a.name).slice(0, 60)}”`)) },
+  { name: 'create_community', scope: 'control', description: 'Propose creating a community (a set of groups of the same people). The user confirms it in the app (unless auto-apply).',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string', maxLength: 80 }, description: { type: 'string', maxLength: 300 }, currency: { type: 'string', description: 'Base currency, ISO 4217' } } },
+    run: (u, a) => outcome(propose(u, ctx(u), 'community.create', { payload: { name: a.name, description: a.description, currency: a.currency ? String(a.currency).toUpperCase() : undefined } }, `new community “${String(a.name).slice(0, 60)}”`)) },
+);

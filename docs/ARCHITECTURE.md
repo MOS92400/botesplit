@@ -42,6 +42,7 @@ botesplit/
 ## Data model (summary)
 
 `users` ─< `members` >─ `groups`; `expenses` ─< `shares`; `pool_moves`; `settlements` (with `method`); `receipts` (files in `DATA_DIR/receipts`); `expense_drafts`. A **member** may have no account (`user_id` null) and link later. The **common fund** is modelled as one more participant: the fund balance is `deposits − withdrawals − expenses paid from the fund`, and the members' balances always sum to the fund balance.
+Communities: `communities` ─< `community_people` (households), `community_rates`, `community_settlements` (+ parts); `groups.community_id`, `members.person_id`. Payments split by method: `settlement_parts`. Assistants: `oauth_clients`, `oauth_grants` (auto_apply), `oauth_codes`, `oauth_tokens` (hashes only), `pending_actions`.
 Others: `sessions`, `passkeys`, `oidc_providers` (secret encrypted), `identities`, `api_tokens` (hash only, with scope), `notifications`, `push_subs`, `client_ops` (idempotency), `audit_log`.
 
 ## Flow of a write

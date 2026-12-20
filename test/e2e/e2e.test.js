@@ -145,11 +145,22 @@ test('the assistant proposes a draft over MCP and the person confirms it in the 
 
 test('communities: create one, a group inside it takes the currency of where I am, and the page is accessible', async () => {
   await page.evaluate(() => { location.hash = '#/'; }); await page.waitForSelector('#newc'); await page.click('#newc'); await page.fill('.modal [name=name]', 'Friends'); await page.click('.modal button.block');
-  await page.waitForSelector('text=Friends'); await page.waitForURL(/#\/c\/\d+/); await axe('community');
+  await page.waitForURL(/#\/c\/\d+/); await page.waitForSelector('#ng'); await axe('community');
   await page.click('#ng'); assert.equal(await page.inputValue('.modal [name=currency]'), 'EUR'); // time zone Europe/Madrid → euro
   await page.fill('.modal [name=name]', 'Weekend'); await page.click('.modal button.block'); await page.waitForURL(/#\/g\/\d+/); await page.waitForSelector('text=Weekend');
   await page.evaluate(() => { location.hash = '#/'; }); await page.waitForSelector('a.card >> text=Friends');
   for (const tab of ['balances', 'payments', 'people']) { await page.locator('a.card', { hasText: 'Friends' }).click(); await page.click(`[data-tab=${tab}]`); await axe(`community ${tab}`); await page.goBack(); }
+});
+
+test('connecting an assistant app: consent screen, accessible, and the code goes back to the app', async () => {
+  const cb = 'https://assistant.example/callback'; const reg = await (await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Test Assistant', redirect_uris: [cb] }) })).json();
+  const challenge = Buffer.from(await crypto.subtle.digest('SHA-256', Buffer.from('a'.repeat(64)))).toString('base64url');
+  await page.route('https://assistant.example/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>assistant</p>' }));
+  await page.goto(`${BASE}/oauth/authorize?${new URLSearchParams({ client_id: reg.client_id, redirect_uri: cb, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', state: 'st1' })}`);
+  await page.waitForSelector('#ok'); assert.match(await page.locator('main').innerText(), /Test Assistant wants to connect/); await axe('assistant consent');
+  await page.click('#ok'); await page.waitForURL(/assistant\.example\/callback\?code=.+&state=st1/);
+  await page.goto(`${BASE}/#/profile`); await page.waitForSelector('text=Test Assistant'); await axe('profile with a connected app');
+  await page.unroute('https://assistant.example/**');
 });
 
 test('profile, administration and alerts: accessible; signing out wipes local data', async () => {

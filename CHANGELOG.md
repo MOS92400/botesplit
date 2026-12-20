@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · versioning: 
 
 ## [Unreleased]
 
+### Added
+- **Communities:** gather groups of the same people; per-group currency (default: the currency of the country you are in), per-currency community settle-up, optional conversion with exchange rates entered by an administrator, community payments that never alter group balances.
+- **Payments with several methods** (e.g. 3 cash + 10 Bizum + 3 transfer) and **households** (people who settle together are one payer).
+- **MCP connector with OAuth 2.1** (discovery, dynamic client registration, PKCE S256, rotating refresh tokens) for ChatGPT, Claude, Grok…; write tools (`create_expense`, `record_settlement`, `record_community_payment`, `create_group`, `create_community`) are proposals confirmed in the app, with opt-in auto-apply per connection; *Assistant apps* in the profile.
+- `list_communities`, `get_community_balances`, `list_payment_methods` MCP tools.
+
 ## [1.0.0] - 2026-12-21
 
 ### Added

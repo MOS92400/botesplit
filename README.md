@@ -24,7 +24,9 @@
 - 📲 **PWA** — installs on iPhone and Android, with push alerts.
 - 👤 **Profile and alerts** — personalisable; some alerts only exist if the **administrator** enables them.
 - 🛠️ **Administration** — the administrator sees **all** groups (read-only, plus deletion), manages users, settings, payment methods, federated providers, AI receipt reading and an **audit log**. In user mode they only see their own groups.
-- 🤖 **MCP** — connect an AI assistant to **your** groups. Read-only by default; with the opt-in `read_drafts` scope it can also propose expense drafts from a receipt. It never reaches the administration area.
+- 🏘️ **Communities** — gather groups of the same people; each group has its own currency (default: where you are now); per-currency settle-up with optional exchange rates — see [docs/COMMUNITIES.md](docs/COMMUNITIES.md)
+- 👫 **Pay for several people** — households settle as one payer, and a payment can combine several methods (3 cash + 10 Bizum…)
+- 🤖 **AI assistants (MCP + OAuth)** — connect ChatGPT, Claude, Grok… as a connector; it reads and *proposes* changes you confirm (or auto-apply, opt-in). It never reaches the administration area.
 - 🔒 **Privacy (GDPR)** — download your data and delete your account from the profile.
 
 ## Quick start (Docker)
@@ -75,15 +77,9 @@ Upgrade with `docker compose pull && docker compose up -d`. Database migrations 
 
 **Administration → Federated sign-in → Add provider.** In your provider create a client with the redirect URL `https://your-domain/auth/oidc/<identifier>/callback`. It always uses *authorization code* + **PKCE** + `state` + `nonce`, and only trusts **verified** emails when linking accounts. If you disable passwords there must be an active provider first.
 
-## MCP connection
+## Connecting an AI assistant
 
-**Profile → MCP connection** creates a token (shown once, expires in 30/90/365 days, only its hash is stored). Choose **read only** or **read + drafts**.
-
-```bash
-claude mcp add --transport http botesplit https://your-domain/mcp --header "Authorization: Bearer bs_..."
-```
-
-Tools: `list_groups`, `get_group_balances`, `get_group_members`, `list_expenses`, `get_spending_summary`, `get_pool_activity`, `get_my_overview`, `list_expense_drafts` and — only with the `read_drafts` scope — `create_expense_draft`. A token only sees the groups its owner takes part in, **even if they are an administrator**. Text in expenses and receipts is data typed by people, and the server tells the client not to treat it as instructions.
+Add `https://your-domain/mcp` as a custom **connector (MCP)** in ChatGPT, Claude, Grok… — it sends you to BoteSplit to sign in and allow it (OAuth 2.1 + PKCE; no API key, no password shared). Everything it proposes (expenses, payments, groups, communities, receipts it read) waits for your confirmation unless you enable auto-apply for that connection. Personal access tokens remain available for advanced use. Details: [docs/MCP.md](docs/MCP.md).
 
 ## Development
 

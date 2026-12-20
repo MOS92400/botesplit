@@ -40,3 +40,5 @@ New expenses, deposits and payments never conflict (they are additions).
 - **iOS.** Safari has no *Background Sync*: the queue is flushed when you open the app or the network returns.
 - **Clock.** An expense's date is the one you choose; sync order is the order you recorded changes in.
 - **Permissions.** Checked on the server when syncing: if you no longer have permission, the change is rejected and shown to you.
+
+**Communities** (community balances, community payments, exchange rates) and **assistant connections** need a connection; the data of each group keeps working offline. Offline support for communities is on the roadmap.

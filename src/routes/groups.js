@@ -1,12 +1,13 @@
 import { db, tx } from '../db/index.js';
 import { rand } from '../lib/crypto.js';
 import { bad, forbidden, notFound } from '../lib/errors.js';
-import { parse, z, text, currency } from '../lib/validate.js';
+import { parse, z, text } from '../lib/validate.js';
 import { computeBalances } from '../../shared/finance.js';
 import { requireUser } from '../services/auth.js';
 import { loadGroup, myMember, isGroupAdmin, requireGroupAdmin, memberIn, groupData } from '../services/groups.js';
 import { notify, groupUsers } from '../services/notify.js';
-import { linkMemberToCommunity, claimPerson, myPerson, loadCommunity } from '../services/communities.js';
+import { linkMemberToCommunity, claimPerson } from '../services/communities.js';
+import { createGroup } from '../services/group-create.js';
 import { processOps, syncBody } from '../services/sync.js';
 
 export function groupSummary(g, userId) {
@@ -19,17 +20,7 @@ export default async function groupRoutes(app) {
     const u = requireUser(req);
     return db.prepare('SELECT g.* FROM groups g JOIN members m ON m.group_id=g.id WHERE m.user_id=? ORDER BY g.archived, g.id DESC').all(u.id).map((g) => groupSummary(g, u.id));
   });
-  app.post('/api/groups', async (req) => {
-    const u = requireUser(req);
-    const b = parse(z.object({ name: text(80, { min: 1 }), description: text(300).default(''), currency: currency.default(u.currency), pool_enabled: z.boolean().default(true), community_id: z.number().int().positive().nullable().optional() }), req.body);
-    if (b.community_id) { loadCommunity(b.community_id); myPerson(b.community_id, u); }
-    return tx(() => {
-      const r = db.prepare('INSERT INTO groups(name,description,currency,pool_enabled,invite_code,owner_id,community_id) VALUES(?,?,?,?,?,?,?)').run(b.name, b.description, b.currency, b.pool_enabled ? 1 : 0, rand(12), u.id, b.community_id ?? null);
-      const mid = Number(db.prepare("INSERT INTO members(group_id,user_id,name,role) VALUES(?,?,?,'owner')").run(r.lastInsertRowid, u.id, u.display_name).lastInsertRowid);
-      if (b.community_id) linkMemberToCommunity({ id: mid, user_id: u.id, name: u.display_name }, b.community_id);
-      return { id: Number(r.lastInsertRowid) };
-    });
-  });
+  app.post('/api/groups', async (req) => createGroup(requireUser(req), req.body));
   // Full group data: the client computes balances with shared/finance.js (and can do so offline).
   app.get('/api/groups/:id/data', async (req) => {
     const u = requireUser(req); const g = loadGroup(Number(req.params.id)); const me = myMember(g.id, u);

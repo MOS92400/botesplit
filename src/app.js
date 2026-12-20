@@ -18,6 +18,7 @@ import adminRoutes from './routes/admin.js';
 import mcpRoutes from './routes/mcp.js';
 import receiptRoutes from './routes/receipts.js';
 import communityRoutes from './routes/communities.js';
+import oauthRoutes from './routes/oauth.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -32,6 +33,8 @@ export async function buildApp({ logger = { level: config.logLevel } } = {}) {
     if (!body) return done(null, {});
     try { done(null, JSON.parse(body)); } catch { const e = new Error('Invalid JSON'); e.statusCode = 400; done(e); }
   });
+  // OAuth token requests are form-encoded (RFC 6749)
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (req, body, done) => done(null, Object.fromEntries(new URLSearchParams(body))));
   app.setErrorHandler((e, req, reply) => {
     const { t } = translatorFor(requestLocale(req));
     if (e instanceof HttpError) return reply.code(e.status).send({ error: t(e.message, e.params) });
@@ -52,13 +55,13 @@ export async function buildApp({ logger = { level: config.logLevel } } = {}) {
   });
   app.addHook('onSend', async (req, reply) => {
     reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), publickey-credentials-get=(self), publickey-credentials-create=(self)');
-    if (req.url.startsWith('/api/') || req.url.startsWith('/mcp') || req.url.startsWith('/auth/')) reply.header('cache-control', 'no-store');
+    if (req.url.startsWith('/api/') || req.url.startsWith('/mcp') || req.url.startsWith('/oauth/') || req.url.startsWith('/auth/')) reply.header('cache-control', 'no-store');
   });
   // Rate limiting protects the API; static files (the app shell, language catalogs, OCR models) are never throttled.
-  await app.register(rateLimit, { max: 300, timeWindow: '1 minute', allowList: (req) => !/^\/(api|auth|mcp)\b/.test(req.url) });
+  await app.register(rateLimit, { max: 300, timeWindow: '1 minute', allowList: (req) => !/^\/(api|auth|mcp|oauth|\.well-known)\b/.test(req.url) });
 
   await app.register(authRoutes); await app.register(passkeyRoutes); await app.register(oidcRoutes);
-  await app.register(meRoutes); await app.register(groupRoutes); await app.register(adminRoutes); await app.register(mcpRoutes); await app.register(receiptRoutes); await app.register(communityRoutes);
+  await app.register(meRoutes); await app.register(groupRoutes); await app.register(adminRoutes); await app.register(mcpRoutes); await app.register(receiptRoutes); await app.register(communityRoutes); await app.register(oauthRoutes);
 
   // Service Worker versioned by a hash of public/ + shared/: every app change invalidates the offline cache. The shell list is generated, not hand-maintained.
   const walk = (d) => fs.readdirSync(path.join(root, d), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name)).sort();
@@ -79,6 +82,6 @@ export async function buildApp({ logger = { level: config.logLevel } } = {}) {
   const noCache = (res, p) => { if (/(sw\.js|index\.html|\.webmanifest)$/.test(p)) res.header('cache-control', 'no-cache'); };
   await app.register(fstatic, { root: path.join(root, 'public'), setHeaders: noCache });
   await app.register(fstatic, { root: path.join(root, 'shared'), prefix: '/shared/', decorateReply: false, setHeaders: noCache }); // the same financial module in the browser
-  app.setNotFoundHandler((req, reply) => (/^\/(api|mcp|auth|\.well-known)\b/.test(req.url) || /\.[a-z0-9]{1,8}(\?.*)?$/i.test(req.url) ? reply.code(404).send({ error: 'Not found' }) : reply.sendFile('index.html')));
+  app.setNotFoundHandler((req, reply) => (/^\/(api|mcp|auth|oauth|\.well-known)\b/.test(req.url) || /\.[a-z0-9]{1,8}(\?.*)?$/i.test(req.url) ? reply.code(404).send({ error: 'Not found' }) : reply.sendFile('index.html')));
   return app;
 }

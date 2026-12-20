@@ -30,3 +30,7 @@ Compiled on **2026-12-20** from the operators' own pages and payment-industry re
 - **Medium confidence:** Lydia/Sumeria branding (France), Bre-B (Colombia, recently launched), the exact country lists for mobile-money operators in Africa and Revolut's country list. These only decide what is **on by default**; the administrator can change them.
 
 This is a living list: apps launch, merge and disappear. Please send corrections or additions as a pull request or an issue.
+
+## Combining methods
+
+A payment can use several methods at once (e.g. 3 € cash + 10 € Bizum + 3 € transfer); the parts must add up to the amount. See [COMMUNITIES](COMMUNITIES.md).

@@ -4,7 +4,7 @@ import { t, setLocale, getLocale, LOCALES, fmtDateTime } from './i18n.js';
 
 export async function profileView({ shell, loading, route }) {
   loading();
-  const [prefs, pks, tokens, sessions] = await Promise.all([api('GET', '/api/me/notifications'), passkeysSupported() ? api('GET', '/api/passkeys') : [], api('GET', '/api/tokens'), api('GET', '/api/me/sessions')]);
+  const [prefs, pks, tokens, sessions, apps] = await Promise.all([api('GET', '/api/me/notifications'), passkeysSupported() ? api('GET', '/api/passkeys') : [], api('GET', '/api/tokens'), api('GET', '/api/me/sessions'), api('GET', '/api/apps')]);
   const u = state.user; const push = await pushActive();
   const mcpUrl = `${location.origin}/mcp`;
   shell(t('Your profile'), `
@@ -27,6 +27,11 @@ export async function profileView({ shell, loading, route }) {
 
     <div class="card"><h3>${esc(u.has_password ? t('Change password') : t('Create password'))}</h3><form id="pw">${u.has_password ? `<label>${esc(t('Current password'))}</label><input type="password" name="current" autocomplete="current-password" required>` : `<p class="muted small">${esc(t('You sign in with a federated provider; you can also add a password.'))}</p>`}
       <label>${esc(t('New password'))}</label><input type="password" name="password" minlength="10" autocomplete="new-password" required><p class="muted small">${esc(t('At least 10 characters. Changing it signs you out of your other sessions.'))}</p><button class="block ghost">${esc(t('Save password'))}</button></form></div>
+
+    <div class="card"><h3>${esc(t('Assistant apps (ChatGPT, Claude, Grok…)'))}</h3>
+      <p class="muted small">${esc(t('Add BoteSplit as a connector (MCP) in your assistant app with this address. It will ask you to sign in here and allow it. No API key and no password are shared. By default every change it proposes waits for your confirmation.'))}</p><pre>${esc(mcpUrl)}</pre>
+      ${apps.length ? apps.map((a) => `<div class="row sb" style="padding:6px 0"><span>🤖 ${esc(a.name)}<div class="muted small">${esc(t('connected {date}', { date: fmtDateTime(a.created_at) }))}</div></span>
+        <span class="row"><label class="inline small"><input type="checkbox" data-auto="${a.id}" ${a.auto_apply ? 'checked' : ''}> ${esc(t('Apply its changes without asking'))}</label><button class="ghost sm" data-app-del="${a.id}">${esc(t('Disconnect'))}</button></span></div>`).join('') : `<p class="muted">${esc(t('No apps connected yet.'))}</p>`}</div>
 
     <div class="card"><h3>${esc(t('MCP connection (AI assistant)'))}</h3>
       <p class="muted small">${esc(t('Connect an assistant (Claude, ChatGPT…) to YOUR groups. Even if you are an administrator, over MCP you only see the groups you take part in. By default it is read-only; with the “drafts” scope it can also propose expenses from a receipt, but nothing is added until you confirm it in the app.'))}</p>
@@ -61,6 +66,8 @@ export async function profileView({ shell, loading, route }) {
   $$('[data-delses]').forEach((b) => (b.onclick = guard(async () => { await api('DELETE', `/api/me/sessions/${b.dataset.delses}`); route(); })));
   $('#delacc').onclick = () => modal(t('Delete account'), `<form><p class="neg"><b>${esc(t('This cannot be undone.'))}</b></p><label>${esc(t('Type your username ({username}) to confirm', { username: u.username }))}</label><input name="confirm" required autocomplete="off">${u.has_password ? `<label>${esc(t('Password'))}</label><input type="password" name="password" autocomplete="current-password" required>` : ''}<p></p><button class="danger block">${esc(t('Delete my account permanently'))}</button></form>`, (b, close) => {
     $('form', b).onsubmit = guard(async (e) => { e.preventDefault(); await api('DELETE', '/api/me', Object.fromEntries(new FormData(e.target))); close(); await wipeLocal(); state.user = null; location.hash = '#/login'; route(); }); });
+  $$('[data-auto]').forEach((c) => (c.onchange = guard(async () => { await api('PATCH', `/api/apps/${c.dataset.auto}`, { auto_apply: c.checked }); toast(t('Saved')); })));
+  $$('[data-app-del]').forEach((b) => (b.onclick = guard(async () => { if (await confirmBox(t('Disconnect this app? It will stop working until you connect it again.'))) { await api('DELETE', `/api/apps/${b.dataset.appDel}`); route(); } })));
   $$('[data-deltk]').forEach((b) => (b.onclick = guard(async () => { if (await confirmBox(t('Revoke this token? Connections using it will stop working.'))) { await api('DELETE', `/api/tokens/${b.dataset.deltk}`); route(); } })));
   $('#newtk').onclick = () => modal(t('New MCP token'), `<form><label>${esc(t('Name (where will you use it?)'))}</label><input name="name" value="Claude" maxlength="60" required><label>${esc(t('Access'))}</label><select name="scope"><option value="read">${esc(t('Read only (recommended)'))}</option><option value="read_drafts">${esc(t('Read + propose expense drafts'))}</option></select>
     <label>${esc(t('Expires in'))}</label><select name="days"><option value="30">${esc(t('30 days'))}</option><option value="90" selected>${esc(t('90 days'))}</option><option value="365">${esc(t('1 year'))}</option></select><p></p><button class="block">${esc(t('Create'))}</button></form>`, (b, close) => {

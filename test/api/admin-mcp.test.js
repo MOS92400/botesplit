@@ -34,7 +34,7 @@ test('MCP: the admin\'s token does NOT see others\' groups (user mode only), not
 test('MCP: protocol, authentication and read-only tools', async () => {
   assert.equal((await mcp('bs_falso', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status, 401);
   const init = await mcp(tokAna, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }); assert.equal(init.body.result.serverInfo.name, 'botesplit');
-  const list = await mcp(tokAna, { jsonrpc: '2.0', id: 2, method: 'tools/list' }); assert.ok(list.body.result.tools.length >= 6); assert.ok(list.body.result.tools.filter((t) => t.name !== 'create_expense_draft').every((t) => t.annotations.readOnlyHint === true && !/(create|update|delete|add)/.test(t.name))); assert.equal(list.body.result.tools.find((t) => t.name === 'create_expense_draft').annotations.readOnlyHint, false);
+  const list = await mcp(tokAna, { jsonrpc: '2.0', id: 2, method: 'tools/list' }); assert.ok(list.body.result.tools.length >= 6); assert.ok(list.body.result.tools.filter((t) => !['create_expense_draft', 'create_expense', 'record_settlement', 'record_community_payment', 'create_group', 'create_community'].includes(t.name)).every((t) => t.annotations.readOnlyHint === true && !/(create|update|delete|add)/.test(t.name))); assert.equal(list.body.result.tools.find((t) => t.name === 'create_expense_draft').annotations.readOnlyHint, false);
   assert.equal((await mcp(tokAna, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'delete_group' } })).body.error.code, -32602);
   const cookie = (await app.inject({ method: 'GET', url: '/mcp' })).statusCode; assert.equal(cookie, 405);
   // the session cookie does NOT work for MCP

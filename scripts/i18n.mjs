@@ -14,7 +14,7 @@ const unq = (m) => (m[1] ?? m[2] ?? m[3]).replace(/\\(['"`\\])/g, '$1').replace(
 /** Technical messages that stay in English (developer-facing; not worth translating into every language). */
 export const UNTRANSLATED = new Set(['Security header missing', 'Origin not allowed', 'Invalid origin', 'Unknown operation', 'Unknown split type', 'Invalid split', 'Duplicate participant', 'Invalid receipt',
   'Receipt limit reached', 'Invalid country', 'Invalid URL', 'Invalid colour', 'Too many devices', 'Too many tokens', 'Notification service not allowed', 'The AI provider address is not allowed',
-  'The AI provider must use HTTPS', 'Unknown payment method', 'Provider not available', 'Invalid sign-in response', 'Conflict', 'Invalid image']);
+  'The AI provider must use HTTPS', 'Unknown payment method', 'Provider not available', 'Invalid sign-in response', 'Conflict', 'Invalid image', 'Invalid redirect address', 'PKCE with S256 is required', 'Too many registered applications', 'Unknown application', 'Unsupported response type']);
 
 export function extract() {
   const singles = new Set(); const plurals = new Map();

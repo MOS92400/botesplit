@@ -43,7 +43,7 @@ function checkReceipt(g, receiptId) {
   if (!r || r.group_id !== g.id) throw bad('Invalid receipt');
   return receiptId;
 }
-function prepareExpense(g, input) {
+export function prepareExpense(g, input) {
   const x = parse(expenseSchema, input);
   if (x.from_pool && !g.pool_enabled) throw bad('This group does not use a common fund');
   if (!x.from_pool && !x.paid_by) throw bad('Say who paid');
