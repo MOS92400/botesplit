@@ -21,7 +21,16 @@ export const expenseSchema = z.object({
   receipt_id: id.nullable().optional(), draft_id: id.optional(),
 });
 export const poolSchema = z.object({ member_id: id, kind: z.enum(['deposit', 'withdraw']), amount: money, date: isoDate, note: text(200).default('') });
-export const settlementSchema = z.object({ from_member: id, to_member: id, amount: money, date: isoDate, method: text(40, { min: 1 }).default('cash'), note: text(200).default('') });
+const part = z.object({ method: text(40, { min: 1 }), amount: money });
+/** `parts` splits one payment across methods (3 cash + 10 Bizum + 3 transfer); `method` alone is the single-method shorthand. */
+export const settlementSchema = z.object({ from_member: id, to_member: id, amount: money, date: isoDate, method: text(40, { min: 1 }).optional(), parts: z.array(part).min(1).max(8).optional(), note: text(200).default('') });
+/** Normalises and validates the payment parts of a (group or community) settlement. */
+export function paymentParts(x) {
+  const parts = x.parts ?? [{ method: x.method ?? 'cash', amount: x.amount }];
+  if (parts.reduce((a, p) => a + p.amount, 0) !== x.amount) throw bad('The payment methods do not add up to the amount');
+  for (const p of parts) if (!isKnownMethod(p.method, paymentConfig())) throw bad('Unknown payment method');
+  return parts;
+}
 
 export const paymentConfig = () => ({ country: getSetting('country', null), enabled: getSetting('payment_methods_enabled', null), custom: getSetting('payment_methods_custom', []) });
 
@@ -105,8 +114,12 @@ export function createSettlement(user, groupId, input) {
   const g = loadGroup(groupId); myMember(g.id, user); assertWritable(g);
   const x = parse(settlementSchema, input); const f = memberIn(g.id, x.from_member); const t = memberIn(g.id, x.to_member);
   if (f.id === t.id) throw bad('Source and destination are the same');
-  if (!isKnownMethod(x.method, paymentConfig())) throw bad('Unknown payment method');
-  const id_ = Number(db.prepare('INSERT INTO settlements(group_id,from_member,to_member,amount,date,method,note,created_by) VALUES(?,?,?,?,?,?,?,?)').run(g.id, f.id, t.id, x.amount, x.date, x.method, x.note, user.id).lastInsertRowid);
+  const parts = paymentParts(x);
+  const id_ = tx(() => {
+    const sid = Number(db.prepare('INSERT INTO settlements(group_id,from_member,to_member,amount,date,method,note,created_by) VALUES(?,?,?,?,?,?,?,?)').run(g.id, f.id, t.id, x.amount, x.date, parts.length > 1 ? 'multiple' : parts[0].method, x.note, user.id).lastInsertRowid);
+    for (const p of parts) db.prepare('INSERT INTO settlement_parts(settlement_id,method,amount) VALUES(?,?,?)').run(sid, p.method, p.amount);
+    return sid;
+  });
   notify(groupUsers(g.id, user.id), 'settlement', (tr) => ({ title: g.name, body: tr.t('{from} paid {amount} to {to}', { from: f.name, amount: fm(x.amount, g.currency, tr.locale), to: t.name }), url: `/#/g/${g.id}` }));
   return { id: id_ };
 }

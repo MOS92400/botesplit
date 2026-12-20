@@ -54,13 +54,12 @@ export function computeBalances(data) {
   const deposits = members.reduce((a, x) => a + x.deposits, 0);
   const withdrawals = members.reduce((a, x) => a + x.withdrawals, 0);
   const pool = { deposits, withdrawals, spent: poolSpent, balance: deposits - withdrawals - poolSpent };
-  return { members, pool, totalSpent, suggestions: suggestSettlements(members, pool) };
+  const hasUnits = members.some((x) => x.unit);
+  return { members, pool, totalSpent, suggestions: suggestSettlements(members, pool), unit_suggestions: hasUnits ? suggestByUnit(members, pool) : null };
 }
 
-/** Suggested transfers (greedy: biggest debtor → biggest creditor). The fund is the node 'pool'. */
-export function suggestSettlements(members, pool) {
-  const nodes = members.map((x) => ({ id: x.id, name: x.name, net: x.net }));
-  if (pool.balance !== 0 || pool.deposits || pool.spent) nodes.push({ id: 'pool', name: 'Common fund', net: -pool.balance });
+/** Greedy transfer plan over nodes { id, name, net }: biggest debtor → biggest creditor. */
+export function plan(nodes) {
   const debt = nodes.filter((n) => n.net < 0).sort((a, b) => a.net - b.net).map((n) => ({ ...n }));
   const cred = nodes.filter((n) => n.net > 0).sort((a, b) => b.net - a.net).map((n) => ({ ...n }));
   const out = []; let i = 0; let j = 0;
@@ -72,6 +71,29 @@ export function suggestSettlements(members, pool) {
     if (cred[j].net === 0) j++;
   }
   return out;
+}
+
+/** Suggested transfers between people. The common fund is the node 'pool'. */
+export function suggestSettlements(members, pool) {
+  const nodes = members.map((x) => ({ id: x.id, name: x.name, net: x.net }));
+  if (pool.balance !== 0 || pool.deposits || pool.spent) nodes.push({ id: 'pool', name: 'Common fund', net: -pool.balance });
+  return plan(nodes);
+}
+
+/**
+ * Suggested transfers between PAYER UNITS: people who settle together (a couple, a family) are one node, so only one of
+ * them pays. `unit` on a member is an opaque household key (null = alone). Each transfer names a representative on each
+ * side (the member with the most debt pays, the member who is owed the most receives) and lists everyone in the unit.
+ */
+export function suggestByUnit(members, pool) {
+  const units = new Map();
+  for (const m of members) { const k = m.unit ?? `m${m.id}`; if (!units.has(k)) units.set(k, { key: k, members: [], net: 0 }); const u = units.get(k); u.members.push(m); u.net += m.net; }
+  const nodes = [...units.values()].map((u) => ({ id: u.key, name: u.members.map((x) => x.name).join(' + '), net: u.net, members: u.members }));
+  if (pool.balance !== 0 || pool.deposits || pool.spent) nodes.push({ id: 'pool', name: 'Common fund', net: -pool.balance, members: null });
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const rep = (n, dir) => (n.members ? [...n.members].sort((a, b) => dir * (a.net - b.net))[0] : { id: 'pool', name: 'Common fund' });
+  return plan(nodes).map((t) => { const f = byId.get(t.from); const to = byId.get(t.to); const fr = rep(f, 1); const tr = rep(to, -1);
+    return { from: fr.id, from_name: fr.name, to: tr.id, to_name: tr.name, amount: t.amount, from_unit: f.members ? f.members.map((x) => x.id) : ['pool'], to_unit: to.members ? to.members.map((x) => x.id) : ['pool'], from_label: t.from_name, to_label: t.to_name }; });
 }
 
 /** Spending summary by category, month, payer and consumer. */

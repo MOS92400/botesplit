@@ -6,6 +6,7 @@ import { computeBalances } from '../../shared/finance.js';
 import { requireUser } from '../services/auth.js';
 import { loadGroup, myMember, isGroupAdmin, requireGroupAdmin, memberIn, groupData } from '../services/groups.js';
 import { notify, groupUsers } from '../services/notify.js';
+import { linkMemberToCommunity, claimPerson, myPerson, loadCommunity } from '../services/communities.js';
 import { processOps, syncBody } from '../services/sync.js';
 
 export function groupSummary(g, userId) {
@@ -20,17 +21,22 @@ export default async function groupRoutes(app) {
   });
   app.post('/api/groups', async (req) => {
     const u = requireUser(req);
-    const b = parse(z.object({ name: text(80, { min: 1 }), description: text(300).default(''), currency: currency.default(u.currency), pool_enabled: z.boolean().default(true) }), req.body);
+    const b = parse(z.object({ name: text(80, { min: 1 }), description: text(300).default(''), currency: currency.default(u.currency), pool_enabled: z.boolean().default(true), community_id: z.number().int().positive().nullable().optional() }), req.body);
+    if (b.community_id) { loadCommunity(b.community_id); myPerson(b.community_id, u); }
     return tx(() => {
-      const r = db.prepare('INSERT INTO groups(name,description,currency,pool_enabled,invite_code,owner_id) VALUES(?,?,?,?,?,?)').run(b.name, b.description, b.currency, b.pool_enabled ? 1 : 0, rand(12), u.id);
-      db.prepare("INSERT INTO members(group_id,user_id,name,role) VALUES(?,?,?,'owner')").run(r.lastInsertRowid, u.id, u.display_name);
+      const r = db.prepare('INSERT INTO groups(name,description,currency,pool_enabled,invite_code,owner_id,community_id) VALUES(?,?,?,?,?,?,?)').run(b.name, b.description, b.currency, b.pool_enabled ? 1 : 0, rand(12), u.id, b.community_id ?? null);
+      const mid = Number(db.prepare("INSERT INTO members(group_id,user_id,name,role) VALUES(?,?,?,'owner')").run(r.lastInsertRowid, u.id, u.display_name).lastInsertRowid);
+      if (b.community_id) linkMemberToCommunity({ id: mid, user_id: u.id, name: u.display_name }, b.community_id);
       return { id: Number(r.lastInsertRowid) };
     });
   });
   // Full group data: the client computes balances with shared/finance.js (and can do so offline).
   app.get('/api/groups/:id/data', async (req) => {
     const u = requireUser(req); const g = loadGroup(Number(req.params.id)); const me = myMember(g.id, u);
-    return { ...groupData(g.id), me: me.id, my_role: me.role, server_time: new Date().toISOString() };
+    const d = groupData(g.id);
+    const community = g.community_id ? db.prepare('SELECT id,name,currency FROM communities WHERE id=?').get(g.community_id) : null;
+    const community_people = g.community_id ? db.prepare('SELECT id,user_id,name FROM community_people WHERE community_id=? ORDER BY name').all(g.community_id) : [];
+    return { ...d, community, community_people, me: me.id, my_role: me.role, server_time: new Date().toISOString() };
   });
   app.patch('/api/groups/:id', async (req) => {
     const u = requireUser(req); const g = loadGroup(Number(req.params.id)); requireGroupAdmin(g.id, u);
@@ -58,7 +64,11 @@ export default async function groupRoutes(app) {
     if (b.claim_member_id) {
       const m = db.prepare('SELECT * FROM members WHERE id=? AND group_id=? AND user_id IS NULL').get(b.claim_member_id, g.id); if (!m) throw bad('That participant is no longer available');
       db.prepare('UPDATE members SET user_id=? WHERE id=?').run(u.id, m.id);
-    } else db.prepare('INSERT INTO members(group_id,user_id,name) VALUES(?,?,?)').run(g.id, u.id, u.display_name);
+      if (g.community_id) claimPerson({ ...m, user_id: u.id }, u, g.community_id);
+    } else {
+      const mid = Number(db.prepare('INSERT INTO members(group_id,user_id,name) VALUES(?,?,?)').run(g.id, u.id, u.display_name).lastInsertRowid);
+      if (g.community_id) linkMemberToCommunity({ id: mid, user_id: u.id, name: u.display_name }, g.community_id); // joining a group joins its community
+    }
     notify(groupUsers(g.id, u.id), 'member_joined', (tr) => ({ title: g.name, body: tr.t('{name} joined the group', { name: u.display_name }), url: `/#/g/${g.id}` }));
     return { id: g.id };
   });
@@ -66,9 +76,16 @@ export default async function groupRoutes(app) {
   // Miembros
   app.post('/api/groups/:id/members', async (req) => {
     const u = requireUser(req); const g = loadGroup(Number(req.params.id)); requireGroupAdmin(g.id, u);
-    const { name } = parse(z.object({ name: text(60, { min: 1 }) }), req.body);
+    const { name, person_id } = parse(z.object({ name: text(60, { min: 1 }), person_id: z.number().int().positive().optional() }), req.body);
     if (db.prepare('SELECT COUNT(*) n FROM members WHERE group_id=?').get(g.id).n >= 200) throw bad('Maximum 200 members');
-    return { id: Number(db.prepare('INSERT INTO members(group_id,name) VALUES(?,?)').run(g.id, name).lastInsertRowid) };
+    return tx(() => {
+      const person = person_id && g.community_id ? db.prepare('SELECT * FROM community_people WHERE id=? AND community_id=?').get(person_id, g.community_id) : null;
+      if (person_id && !person) throw bad('Invalid member');
+      if (person && db.prepare('SELECT 1 FROM members WHERE group_id=? AND person_id=?').get(g.id, person.id)) throw bad('Invalid member');
+      const mid = Number(db.prepare('INSERT INTO members(group_id,user_id,name) VALUES(?,?,?)').run(g.id, person?.user_id ?? null, person?.name ?? name).lastInsertRowid);
+      if (g.community_id) linkMemberToCommunity({ id: mid, user_id: person?.user_id ?? null, name: person?.name ?? name }, g.community_id, { personId: person?.id });
+      return { id: mid };
+    });
   });
   app.patch('/api/groups/:id/members/:mid', async (req) => {
     const u = requireUser(req); const g = loadGroup(Number(req.params.id)); const me = myMember(g.id, u); const m = memberIn(g.id, Number(req.params.mid));

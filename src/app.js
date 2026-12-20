@@ -17,6 +17,7 @@ import groupRoutes from './routes/groups.js';
 import adminRoutes from './routes/admin.js';
 import mcpRoutes from './routes/mcp.js';
 import receiptRoutes from './routes/receipts.js';
+import communityRoutes from './routes/communities.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -57,7 +58,7 @@ export async function buildApp({ logger = { level: config.logLevel } } = {}) {
   await app.register(rateLimit, { max: 300, timeWindow: '1 minute', allowList: (req) => !/^\/(api|auth|mcp)\b/.test(req.url) });
 
   await app.register(authRoutes); await app.register(passkeyRoutes); await app.register(oidcRoutes);
-  await app.register(meRoutes); await app.register(groupRoutes); await app.register(adminRoutes); await app.register(mcpRoutes); await app.register(receiptRoutes);
+  await app.register(meRoutes); await app.register(groupRoutes); await app.register(adminRoutes); await app.register(mcpRoutes); await app.register(receiptRoutes); await app.register(communityRoutes);
 
   // Service Worker versioned by a hash of public/ + shared/: every app change invalidates the offline cache. The shell list is generated, not hand-maintained.
   const walk = (d) => fs.readdirSync(path.join(root, d), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name)).sort();

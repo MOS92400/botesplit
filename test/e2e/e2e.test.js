@@ -47,9 +47,10 @@ test('recording a payment: date and method, with the methods of the installation
   const cfg = await (await fetch(`${BASE}/api/config`)).json(); assert.equal(cfg.country, 'US'); // from the browser region (en-US) of the first administrator
   assert.ok(cfg.payment_methods.some((m) => m.id === 'venmo') && cfg.payment_methods.some((m) => m.id === 'zelle'));
   await page.click('[data-tab=balances]'); await page.click('[data-settle]'); await page.waitForSelector('#sf');
-  assert.ok(await page.locator('#sf [name=method] option', { hasText: 'Venmo' }).count()); assert.ok(await page.locator('#sf [name=method] option', { hasText: 'Cash' }).count());
+  assert.ok(await page.locator('#sf [data-m] option', { hasText: 'Venmo' }).count()); assert.ok(await page.locator('#sf [data-m] option', { hasText: 'Cash' }).count());
   await axe('record payment dialog');
-  await page.fill('#sf [name=date]', '2026-12-01'); await page.selectOption('#sf [name=method]', 'zelle'); await page.click('#sf button'); await page.waitForSelector('text=Zelle');
+  await page.click('#addpart'); assert.equal(await page.locator('#sf .part').count(), 2); await axe('payment dialog with several methods'); await page.locator('#sf [data-rm]').first().click(); assert.equal(await page.locator('#sf .part').count(), 1);
+  await page.fill('#sf [name=date]', '2026-12-01'); await page.selectOption('#sf [data-m]', 'zelle'); await page.click('#sf button.block'); await page.waitForSelector('text=Zelle');
   assert.match(await page.locator('main').innerText(), /Dec 1, 2026 · Zelle/); await page.click('[data-tab=expenses]');
 });
 
@@ -140,6 +141,15 @@ test('the assistant proposes a draft over MCP and the person confirms it in the 
   await page.reload(); await page.waitForSelector('[data-draft]'); await axe('drafts banner'); await page.click('[data-draft]');
   assert.equal(await page.inputValue('#ef [name=description]'), 'Cafe Central'); assert.equal(await page.inputValue('#ef [name=amount]'), '12.50'); await page.click('#ef button.grow');
   await page.waitForSelector('#list >> text=Cafe Central'); assert.equal(await page.locator('[data-draft]').count(), 0);
+});
+
+test('communities: create one, a group inside it takes the currency of where I am, and the page is accessible', async () => {
+  await page.evaluate(() => { location.hash = '#/'; }); await page.waitForSelector('#newc'); await page.click('#newc'); await page.fill('.modal [name=name]', 'Friends'); await page.click('.modal button.block');
+  await page.waitForSelector('text=Friends'); await page.waitForURL(/#\/c\/\d+/); await axe('community');
+  await page.click('#ng'); assert.equal(await page.inputValue('.modal [name=currency]'), 'EUR'); // time zone Europe/Madrid → euro
+  await page.fill('.modal [name=name]', 'Weekend'); await page.click('.modal button.block'); await page.waitForURL(/#\/g\/\d+/); await page.waitForSelector('text=Weekend');
+  await page.evaluate(() => { location.hash = '#/'; }); await page.waitForSelector('a.card >> text=Friends');
+  for (const tab of ['balances', 'payments', 'people']) { await page.locator('a.card', { hasText: 'Friends' }).click(); await page.click(`[data-tab=${tab}]`); await axe(`community ${tab}`); await page.goBack(); }
 });
 
 test('profile, administration and alerts: accessible; signing out wipes local data', async () => {

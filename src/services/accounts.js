@@ -43,6 +43,12 @@ export function deleteAccount(user) {
       if (heir) { db.prepare("UPDATE members SET role='owner' WHERE id=?").run(heir.id); db.prepare('UPDATE groups SET owner_id=? WHERE id=?').run(heir.user_id, g.id); }
       else db.prepare('DELETE FROM groups WHERE id=?').run(g.id);
     }
+    for (const c of db.prepare('SELECT community_id id FROM community_people WHERE user_id=? AND role=\'owner\'').all(user.id)) {
+      const heir = db.prepare(`SELECT id,user_id FROM community_people WHERE community_id=? AND user_id IS NOT NULL AND user_id<>? ORDER BY (role='admin') DESC, id LIMIT 1`).get(c.id, user.id);
+      if (heir) { db.prepare("UPDATE community_people SET role='owner' WHERE id=?").run(heir.id); db.prepare('UPDATE communities SET owner_id=? WHERE id=?').run(heir.user_id, c.id); }
+      else db.prepare('DELETE FROM communities WHERE id=?').run(c.id);
+    }
+    db.prepare("UPDATE community_people SET name='Deleted user', role='member' WHERE user_id=?").run(user.id);
     db.prepare("UPDATE members SET name='Deleted user', role='member' WHERE user_id=?").run(user.id);
     db.prepare('DELETE FROM users WHERE id=?').run(user.id);
   });

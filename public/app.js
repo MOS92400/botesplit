@@ -2,6 +2,8 @@ import { $, esc, state, api, signed, toast, modal, guard, applyTheme, autoLabel,
 import { cached, net, onChange, onSynced, flush, counts, loadMe, saveMe, switchUser } from './store.js';
 import { initI18n, setLocale, t, tp, getPref, getLocale, LOCALES, fmtMoney, fmtDateTime } from './i18n.js';
 import { groupView, reviewModal } from './views/group.js';
+import { communityView } from './views/community.js';
+import { newGroupModal, newCommunityModal } from './views/newgroup.js';
 import { profileView } from './profile.js';
 import { adminView } from './admin.js';
 
@@ -38,7 +40,7 @@ function shell(title, body, { back, admin, actions = '' } = {}) {
   root.innerHTML = `${admin ? `<div class="admin-banner" role="note">${esc(t('Administration area · you can see all groups'))}</div>` : ''}
     <header class="top">${back ? `<a href="${back}" class="icon" aria-label="${esc(t('Back'))}" style="font-size:1.4rem;color:var(--text)"><span aria-hidden="true" class="flip">←</span></a>` : ''}<h1>${esc(title)}</h1>${actions}</header>
     <main id="main" tabindex="-1" class="wrap">${body}</main>
-    <nav class="nav" aria-label="${esc(t('Main'))}">${nav('#/', '👥', t('Groups'), r === '' || r === '#/' || r.startsWith('#/g/'))}
+    <nav class="nav" aria-label="${esc(t('Main'))}">${nav('#/', '👥', t('Groups'), r === '' || r === '#/' || r.startsWith('#/g/') || r.startsWith('#/c/'))}
       ${nav('#/notifications', '🔔', t('Alerts'), r === '#/notifications', state.unread ? `<b class="badge" aria-label="${esc(t('{count} unread', { count: state.unread }))}">${state.unread}</b>` : '')}
       ${nav('#/profile', '👤', t('Profile'), r === '#/profile')}${state.user.role === 'admin' ? nav('#/admin', '🛠️', t('Admin'), r.startsWith('#/admin')) : ''}</nav>`;
   document.title = `${title} · ${state.config?.app_name || 'BoteSplit'}`;
@@ -94,22 +96,22 @@ async function refreshUnread() { try { state.unread = (await api('GET', '/api/no
 async function groupsView() {
   setRefresh(groupsView); loading();
   const { data: groups, stale } = await cached('/api/groups');
+  const { data: communities } = await cached('/api/communities').catch(() => ({ data: [] }));
   const pks = passkeysSupported() && net.online ? await api('GET', '/api/passkeys').catch(() => []) : [];
   const offerPk = passkeysSupported() && net.online && !pks.length && !localStorage.getItem('pk-dismissed');
   shell(state.config.app_name, `${stale ? `<div class="card warn" role="status">📴 ${esc(t('Showing data saved on this device.'))}</div>` : ''}
     ${offerPk ? `<div class="card"><b>🔐 ${esc(t('Quick access'))}</b><p class="muted">${esc(t('Next time, sign in with your fingerprint or face, without typing the password.'))}</p><div class="row"><button id="pk-on" class="grow">${esc(t('Turn on'))}</button><button id="pk-no" class="ghost">${esc(t('Not now'))}</button></div></div>` : ''}
+    ${communities.length ? `<h2 class="muted small" style="margin:8px 4px">${esc(t('Communities'))}</h2>${communities.map((c) => `<a href="#/c/${c.id}" class="card item" style="display:flex;color:inherit"><span class="cat" aria-hidden="true">🏘️</span><span class="grow"><b>${esc(c.name)}</b> <span class="chip">${esc(c.currency)}</span><span class="muted small" style="display:block">${esc(tp('{count} group', '{count} groups', c.groups))} · ${esc(tp('{count} person', '{count} people', c.people))}</span></span></a>`).join('')}<h2 class="muted small" style="margin:8px 4px">${esc(t('Groups'))}</h2>` : ''}
     ${groups.length ? groups.map((g) => `<a href="#/g/${g.id}" class="card item" style="display:flex;color:inherit;${g.archived ? 'opacity:.7' : ''}"><span class="cat" aria-hidden="true">👥</span><span class="grow"><b>${esc(g.name)}</b> ${g.archived ? `<span class="chip gray">${esc(t('archived'))}</span>` : ''}
       <span class="muted small" style="display:block">${esc(tp('{count} member', '{count} members', g.members))} · ${esc(t('spent {amount}', { amount: fmtMoney(g.total_spent, g.currency) }))}${g.pool_enabled ? ` · ${esc(t('fund {amount}', { amount: fmtMoney(g.pool_balance, g.currency) }))}` : ''}</span></span>
       <span class="right">${signed(g.my_balance, g.currency)}<span class="muted small" style="display:block">${esc(g.my_balance > 0 ? t('you are owed') : g.my_balance < 0 ? t('you owe') : t('settled'))}</span></span></a>`).join('')
       : `<div class="empty card">${esc(t('You are not in any group yet.'))}<br>${esc(t('Create one or join with an invitation link.'))}</div>`}
-    <div class="row"><button class="grow" id="new">➕ ${esc(t('New group'))}</button><button class="ghost grow" id="join">🔗 ${esc(t('Join with a code'))}</button></div>`);
+    <div class="row"><button class="grow" id="new">➕ ${esc(t('New group'))}</button><button class="ghost grow" id="join">🔗 ${esc(t('Join with a code'))}</button></div>
+    <p></p><button class="ghost block" id="newc">🏘️ ${esc(t('New community'))}</button>`);
   $('#pk-on')?.addEventListener('click', guard(async () => { await registerPasskey(navigator.platform || t('This device')); toast(t('Quick access turned on')); groupsView(); }));
   $('#pk-no')?.addEventListener('click', () => { localStorage.setItem('pk-dismissed', '1'); groupsView(); });
-  $('#new').onclick = () => modal(t('New group'), `<form><label>${esc(t('Name'))}</label><input name="name" required maxlength="80" placeholder="${esc(t('Lisbon trip, Flat, Christmas dinner…'))}">
-    <label>${esc(t('Description (optional)'))}</label><input name="description" maxlength="300"><label>${esc(t('Currency'))}</label><input name="currency" value="${esc(state.user.currency)}" maxlength="3" style="text-transform:uppercase">
-    <label class="inline"><input type="checkbox" name="pool" checked> ${esc(t('Use a common fund (everyone chips in beforehand)'))}</label><p></p><button class="block">${esc(t('Create group'))}</button></form>`, (b, close) => {
-    $('form', b).onsubmit = guard(async (e) => { e.preventDefault(); const f = new FormData(e.target); const r = await api('POST', '/api/groups', { name: f.get('name'), description: f.get('description'), currency: String(f.get('currency')).toUpperCase(), pool_enabled: f.has('pool') }); close(); location.hash = `#/g/${r.id}`; });
-  });
+  $('#new').onclick = () => newGroupModal({ communities, onDone: (id) => { location.hash = `#/g/${id}`; } });
+  $('#newc').onclick = () => newCommunityModal({ onDone: (id) => { location.hash = `#/c/${id}`; } });
   $('#join').onclick = () => modal(t('Join a group'), `<form><label>${esc(t('Invitation code or link'))}</label><input name="code" required><p></p><button class="block">${esc(t('Continue'))}</button></form>`, (b, close) => {
     $('form', b).onsubmit = (e) => { e.preventDefault(); const v = new FormData(e.target).get('code').trim(); close(); location.hash = `#/join/${v.split('/').pop()}`; };
   });
@@ -148,6 +150,7 @@ async function route() {
     if (path === '/login') { location.hash = '#/'; return; }
     if (path === '/' || path === '') return await groupsView();
     if ((m = path.match(/^\/g\/(\d+)$/))) return await groupView(m[1], { shell, loading, setRefresh });
+    if ((m = path.match(/^\/c\/(\d+)$/))) return await communityView(m[1], { shell, loading, setRefresh });
     if ((m = path.match(/^\/join\/(.+)$/))) return await joinView(decodeURIComponent(m[1]));
     if (path === '/notifications') return await notificationsView();
     if (path === '/profile') return await profileView({ shell, loading, route, setRefresh });

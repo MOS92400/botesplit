@@ -2,6 +2,7 @@ import { db } from '../db/index.js';
 import { HttpError } from '../lib/errors.js';
 import { parse, z } from '../lib/validate.js';
 import * as L from './ledger.js';
+import * as C from './communities.js';
 
 /**
  * Sync of operations made offline (and also the normal online write path).
@@ -10,7 +11,8 @@ import * as L from './ledger.js';
  */
 const envelope = z.object({
   client_id: z.string().uuid(),
-  type: z.enum(['expense.create', 'expense.update', 'expense.delete', 'pool.create', 'pool.delete', 'settlement.create', 'settlement.delete']),
+  type: z.enum(['expense.create', 'expense.update', 'expense.delete', 'pool.create', 'pool.delete', 'settlement.create', 'settlement.delete', 'csettlement.create', 'csettlement.delete']),
+  community_id: z.number().int().positive().optional(),
   group_id: z.number().int().positive().optional(),
   target_id: z.number().int().positive().optional(),
   base_version: z.number().int().positive().optional(),
@@ -28,6 +30,8 @@ function run(user, op) {
     case 'pool.delete': return L.deletePoolMove(user, need('target_id'));
     case 'settlement.create': return L.createSettlement(user, need('group_id'), op.payload);
     case 'settlement.delete': return L.deleteSettlement(user, need('target_id'));
+    case 'csettlement.create': return C.createCommunitySettlement(user, need('community_id'), op.payload);
+    case 'csettlement.delete': return C.deleteCommunitySettlement(user, need('target_id'));
     default: throw new HttpError(400, 'Unknown operation');
   }
 }
