@@ -1,0 +1,28 @@
+# Recommended deployment: BoteSplit behind a reverse proxy with HTTPS (Caddy, Traefik, nginx, Pangolin…).
+services:
+  botesplit:
+    image: ${BOTESPLIT_IMAGE:-jesusgarrigues/botesplit:latest}
+    build: .
+    container_name: botesplit
+    restart: unless-stopped
+    # Listens on localhost only: public access goes through the reverse proxy. Change to "3000:3000" only if you need to.
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      APP_URL: ${APP_URL:?Set APP_URL to the public https://… URL in the .env file}
+      TRUST_PROXY: ${TRUST_PROXY:-true}   # the trusted reverse proxy reports the real client IP and protocol
+      ADMIN_USER: ${ADMIN_USER:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+    volumes:
+      - botesplit-data:/data
+    # Container hardening
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 200
+volumes:
+  botesplit-data:
