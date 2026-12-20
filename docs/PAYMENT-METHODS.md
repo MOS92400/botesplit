@@ -1,0 +1,32 @@
+# Payment methods for settlements
+
+When people settle up, they record the **date** and **how it was paid**. Every installation has:
+
+- **Always available:** cash, bank transfer (and "Other" for the administrator's custom methods).
+- **By country:** the payment apps used where the server is installed. The administrator chooses the *installation country* (it is guessed from the first administrator's browser region) in **Administration → Payment methods**, and the matching apps are enabled by default.
+- **Administrator control:** switch the defaults off and enable any other method from the catalogue, or add **custom** methods (e.g. a local app or a company payment portal).
+
+The catalogue lives in [`shared/payment-methods.js`](../shared/payment-methods.js): `{ id, name, countries[] }` where `countries` are the ISO 3166-1 codes in which the method is **on by default**. Brand names are not translated.
+
+## Built-in methods by region
+
+**Europe** — Bizum (ES) · MB WAY (PT) · Wero (DE, FR, BE, LU, NL) · iDEAL (NL) · Tikkie (NL) · Payconiq (BE, LU) · Lydia/Sumeria and Paylib (FR) · Satispay (IT, LU) · Bancomat Pay (IT) · BLIK (PL) · TWINT (CH) · Swish (SE) · Vipps (NO, SE) · MobilePay (DK, FI) · IRIS (GR, CY) · Monzo (GB) · Revolut (36 countries) · SBP (RU) · Kaspi (KZ)
+
+**Americas** — Venmo, Zelle, Cash App, Apple Cash (US) · Cash App (GB) · Interac e-Transfer (CA) · SPEI (MX) · Mercado Pago (AR, BR, MX, CL, CO, PE, UY) · Pix and PicPay (BR) · Nequi, Daviplata, Bre-B (CO) · Yape and Plin (PE)
+
+**Asia-Pacific** — UPI (IN) · GCash and Maya (PH) · PromptPay (TH) · PayNow (SG) · DuitNow and Touch 'n Go (MY) · QRIS, GoPay, OVO and DANA (ID) · MoMo and ZaloPay (VN) · Alipay and WeChat Pay (CN) · FPS and PayMe (HK) · PayPay (JP) · KakaoPay and Toss (KR) · PayID (AU) · bKash and Nagad (BD) · Easypaisa and JazzCash (PK)
+
+**Middle East & Africa** — Bit and PayBox (IL) · STC Pay (SA) · InstaPay and Vodafone Cash (EG) · M-Pesa (KE, TZ, MZ, LS, GH, EG, ET, CD) · MTN MoMo (GH, UG, RW, CM, CI, ZM) · Airtel Money (UG, TZ, ZM, KE, MW) · Orange Money (SN, CI, ML, CM, BF, MG) · Wave (SN, CI, ML, BF, UG) · OPay and PalmPay (NG) · SnapScan and Zapper (ZA)
+
+**Global** — PayPal (25 countries by default; available everywhere) · Wise (available everywhere, off by default)
+
+## Research and confidence
+
+Compiled on **2026-12-20** from the operators' own pages and payment-industry reports (EPI/Wero, iDEAL, EMPSA/EuroPA, Vipps MobilePay, EBANX, Stripe and central-bank publications). Notes:
+
+- **Wero** is live for person-to-person payments in Germany, France and Belgium and is replacing **iDEAL** in the Netherlands in stages from 2026 (the final switch-off date is provisional). Luxembourg is migrating from Payconiq.
+- **Vipps MobilePay** merged the Nordic apps: the Vipps brand is used in Norway and Sweden, MobilePay in Denmark and Finland.
+- **Bizum, Bancomat Pay and MB WAY** are interoperable (EuroPA); BLIK and Vipps MobilePay have joined the alliance.
+- **Medium confidence:** Lydia/Sumeria branding (France), Bre-B (Colombia, recently launched), the exact country lists for mobile-money operators in Africa and Revolut's country list. These only decide what is **on by default**; the administrator can change them.
+
+This is a living list: apps launch, merge and disappear. Please send corrections or additions as a pull request or an issue.
