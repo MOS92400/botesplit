@@ -1,0 +1,10 @@
+node_modules
+data
+.env
+*.log
+.git
+.github
+test
+docs
+*.md
+public/vendor

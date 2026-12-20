@@ -1,0 +1,58 @@
+{
+  "name": "botesplit",
+  "version": "1.0.0",
+  "description": "Gastos compartidos y fondo común, autohospedable (PWA, offline, MCP)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --watch --disable-warning=ExperimentalWarning src/server.js",
+    "lint": "eslint .",
+    "test": "node --test --disable-warning=ExperimentalWarning \"test/unit/*.test.js\" \"test/api/*.test.js\"",
+    "test:e2e": "node --test --test-concurrency=1 --test-timeout=240000 --disable-warning=ExperimentalWarning \"test/e2e/*.test.js\"",
+    "icons": "node src/make-icons.mjs",
+    "audit": "npm audit --omit=dev --audit-level=high",
+    "vendor:ocr": "node scripts/vendor-ocr.mjs",
+    "i18n:extract": "node scripts/i18n.mjs extract",
+    "i18n:check": "node scripts/i18n.mjs check"
+  },
+  "dependencies": {
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "fastify": "^5.12.10",
+    "openid-client": "^6.9.1",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tesseract.js-data/cat": "^1.0.0",
+    "@tesseract.js-data/deu": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/fra": "^1.0.0",
+    "@tesseract.js-data/glg": "^1.0.0",
+    "@tesseract.js-data/ind": "^1.0.0",
+    "@tesseract.js-data/ita": "^1.0.0",
+    "@tesseract.js-data/nld": "^1.0.0",
+    "@tesseract.js-data/pol": "^1.0.0",
+    "@tesseract.js-data/por": "^1.0.0",
+    "@tesseract.js-data/rus": "^1.0.0",
+    "@tesseract.js-data/spa": "^1.0.0",
+    "@tesseract.js-data/tur": "^1.0.0",
+    "@tesseract.js-data/ukr": "^1.0.0",
+    "@tesseract.js-data/vie": "^1.0.0",
+    "axe-core": "^4.14.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "oidc-provider": "^9.16.2",
+    "playwright-core": "^1.66.1",
+    "tesseract.js": "^7.0.0"
+  },
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  }
+}
